@@ -1,0 +1,22 @@
+# Dependencies and Next.js build output
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Environment variables and local deployment settings
+.env*
+!.env.example
+.vercel/
+
+# Local Supabase CLI state (keep migrations in Git)
+/supabase/.temp/
+/supabase/.branches/
+
+# Local design and legacy files
+.legacy-static/
+.impeccable/
+
+# Logs
+npm-debug.log*
