@@ -42,15 +42,29 @@ export function MfaGate({ email }: { email: string }) {
   async function enroll() {
     setBusy(true);
     setError("");
-    const { data, error } = await createClient().auth.mfa.enroll({ factorType: "totp" });
-    if (error) {
-      setError(error.code === "mfa_totp_enroll_not_enabled"
-        ? "Authenticator enrollment is disabled. Enable TOTP enrollment in your Supabase Auth settings."
-        : "Could not set up an authenticator. Try again or contact your Supabase project owner.");
-    } else {
+    try {
+      const { data, error } = await createClient().auth.mfa.enroll({
+        factorType: "totp",
+        friendlyName: `Portfolio ${crypto.randomUUID()}`,
+        issuer: "Portfolio",
+      });
+      if (error) {
+        const detail = error.code ?? (error.status ? `HTTP ${error.status}` : "connection error");
+        if (error.code === "mfa_totp_enroll_not_enabled") {
+          setError(`Enable TOTP enrollment in your Supabase Auth settings (${detail}).`);
+        } else if (error.code === "too_many_enrolled_mfa_factors") {
+          setError(`This account has reached its authenticator limit. Ask your project owner to review unfinished enrollments (${detail}).`);
+        } else {
+          setError(`Could not set up an authenticator (${detail}). Try again or contact your Supabase project owner.`);
+        }
+        return;
+      }
       setSetup({ factorId: data.id, qr: data.totp.qr_code, secret: data.totp.secret });
+    } catch {
+      setError("Could not complete the enrollment request. Reload this page and try again.");
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   }
 
   async function verify(event: React.FormEvent<HTMLFormElement>) {
