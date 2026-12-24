@@ -6,7 +6,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import type { SiteContent } from "@/lib/content";
 import { isPublicLink } from "@/lib/sections";
-import { isSupabaseConfigured } from "@/lib/supabase/content";
+import { getAdminMembership, isSupabaseConfigured } from "@/lib/supabase/content";
 
 const tone = z.enum(["coral", "indigo", "mint"]);
 const link = z.object({ label: z.string().min(1), url: z.string().min(1) });
@@ -50,8 +50,9 @@ async function requireAdmin() {
   if (!user) throw new Error("Your session expired. Sign in again.");
   const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
   if (aal?.currentLevel !== "aal2") throw new Error("Two-factor verification is required.");
-  const { data: admin } = await supabase.from("portfolio_admins").select("user_id").eq("user_id", user.id).maybeSingle();
-  if (!admin) throw new Error("This account is not authorized to manage the portfolio.");
+  const membership = await getAdminMembership(supabase, user.id);
+  if (membership === "unavailable") throw new Error("Admin access could not be verified. Check the Supabase connection and server logs.");
+  if (membership !== "allowed") throw new Error("This account is not authorized to manage the portfolio.");
   return { supabase, user };
 }
 

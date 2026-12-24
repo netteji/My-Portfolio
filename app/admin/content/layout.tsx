@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { signOut } from "@/app/actions";
-import { isSupabaseConfigured } from "@/lib/supabase/content";
+import { getAdminMembership, isSupabaseConfigured } from "@/lib/supabase/content";
 
 export default async function ProtectedAdminLayout({ children }: { children: React.ReactNode }) {
   if (!isSupabaseConfigured()) redirect("/admin/login");
@@ -10,8 +10,17 @@ export default async function ProtectedAdminLayout({ children }: { children: Rea
   if (!user) redirect("/admin/login");
   const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
   if (aal?.currentLevel !== "aal2") redirect("/admin/mfa");
-  const { data: admin } = await supabase.from("portfolio_admins").select("user_id").eq("user_id", user.id).maybeSingle();
-  if (!admin) return <main className="access-denied"><ShieldCheck /><h1>Account not authorized</h1><p>Your identity and two-factor code are valid, but this account is not in <code>portfolio_admins</code>.</p><form action={signOut}><button className="back-link link-button" type="submit">Sign out and return</button></form></main>;
+  const membership = await getAdminMembership(supabase, user.id);
+  if (membership !== "allowed") return (
+    <main className="access-denied">
+      <ShieldCheck />
+      <h1>{membership === "denied" ? "Account not authorized" : "Admin access could not be verified"}</h1>
+      <p>{membership === "denied"
+        ? "Your account is signed in but is missing from the portfolio admin allowlist."
+        : "Try reloading this page. If the issue persists, check the Supabase migration and server logs."}</p>
+      <form action={signOut}><button className="back-link link-button" type="submit">Sign out and return</button></form>
+    </main>
+  );
   return children;
 }
 

@@ -2,17 +2,19 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { MfaGate } from "@/components/admin/mfa-gate";
 import { signOut } from "@/app/actions";
-import { isSupabaseConfigured } from "@/lib/supabase/content";
+import { getAdminMembership, isSupabaseConfigured } from "@/lib/supabase/content";
 
 export default async function MfaPage() {
   if (!isSupabaseConfigured()) redirect("/admin/login");
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/admin/login");
-  const { data: admin } = await supabase.from("portfolio_admins").select("user_id").eq("user_id", user.id).maybeSingle();
-  if (!admin) return <main className="mfa-page"><section className="mfa-card">
-    <h1>Account not authorized</h1>
-    <p>This account is not on the portfolio admin allowlist.</p>
+  const membership = await getAdminMembership(supabase, user.id);
+  if (membership !== "allowed") return <main className="mfa-page"><section className="mfa-card">
+    <h1>{membership === "denied" ? "Account not authorized" : "Admin access could not be verified"}</h1>
+    <p>{membership === "denied"
+      ? "Ask the portfolio owner to add your account from this Supabase project to the portfolio admin allowlist."
+      : "Try reloading this page. If the issue persists, check the Supabase migration and server logs."}</p>
     <form action={signOut}><button className="admin-button primary" type="submit">Sign out</button></form>
   </section></main>;
   const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();

@@ -6,6 +6,15 @@ export function isSupabaseConfigured() {
   return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
 }
 
+export async function getAdminMembership(supabase: Awaited<ReturnType<typeof createClient>>, userId: string) {
+  const { data, error } = await supabase.from("portfolio_admins").select("user_id").eq("user_id", userId).maybeSingle();
+  if (error) {
+    console.error("Portfolio admin membership lookup failed", { code: error.code });
+    return "unavailable";
+  }
+  return data ? "allowed" : "denied";
+}
+
 export async function getPublishedContent(): Promise<SiteContent> {
   if (!isSupabaseConfigured()) return defaultContent;
   const supabase = await createClient();
