@@ -44,7 +44,9 @@ export function MfaGate({ email }: { email: string }) {
     setError("");
     const { data, error } = await createClient().auth.mfa.enroll({ factorType: "totp" });
     if (error) {
-      setError("Could not set up an authenticator. Try again or contact your Supabase project owner.");
+      setError(error.code === "mfa_totp_enroll_not_enabled"
+        ? "Authenticator enrollment is disabled. Enable TOTP enrollment in your Supabase Auth settings."
+        : "Could not set up an authenticator. Try again or contact your Supabase project owner.");
     } else {
       setSetup({ factorId: data.id, qr: data.totp.qr_code, secret: data.totp.secret });
     }
@@ -59,7 +61,9 @@ export function MfaGate({ email }: { email: string }) {
     setError("");
     const { error } = await createClient().auth.mfa.challengeAndVerify({ factorId: id, code });
     if (error) {
-      setError("That code was not accepted. Check your authenticator and try a fresh code.");
+      setError(error.code === "mfa_totp_verify_not_enabled"
+        ? "Authenticator verification is disabled. Enable TOTP verification in your Supabase Auth settings."
+        : "That code was not accepted. Check your authenticator and try a fresh code.");
       setBusy(false);
       return;
     }

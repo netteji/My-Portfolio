@@ -57,11 +57,25 @@ async function requireAdmin() {
 
 export async function login(_: { error: string }, formData: FormData) {
   if (!isSupabaseConfigured()) return { error: "Configure Supabase before signing in." };
-  const supabase = await createClient();
-  const email = String(formData.get("email") ?? "");
+  const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) return { error: "The email or password is incorrect." };
+  if (!email || !password) return { error: "Enter your email and password." };
+
+  try {
+    const supabase = await createClient();
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error?.code === "invalid_credentials" || error?.code === "email_not_confirmed") {
+      return { error: "Sign-in failed. Check your credentials and make sure your email is confirmed." };
+    }
+    if (error?.status === 429) return { error: "Too many sign-in attempts. Wait a moment and try again." };
+    if (error) {
+      console.error("Portfolio sign-in failed", { code: error.code, status: error.status });
+      return { error: "Sign-in is unavailable. Check your Supabase Auth configuration and try again." };
+    }
+  } catch {
+    console.error("Portfolio sign-in request could not start or complete.");
+    return { error: "Sign-in is unavailable. Check your Supabase URL and publishable key." };
+  }
   redirect("/admin/mfa");
 }
 
@@ -72,6 +86,7 @@ export async function signOut() {
 }
 
 export async function saveContent(payload: string, publish: boolean) {
+  const failureMessage = publish ? "Could not publish the portfolio." : "Could not save the draft.";
   try {
     const { supabase, user } = await requireAdmin();
     const content: SiteContent = contentSchema.parse(JSON.parse(payload));
@@ -83,11 +98,19 @@ export async function saveContent(payload: string, publish: boolean) {
       ...(publish ? { published_content: content, published: true } : {}),
     };
     const { error } = await supabase.from("site_content").upsert(row, { defaultToNull: false });
-    if (error) throw error;
+    if (error) {
+      console.error("Portfolio write failed", { code: error.code, publish });
+      if (error.code === "42501") return { ok: false, message: `${failureMessage} Verify your admin access and two-factor session.` };
+      return { ok: false, message: `${failureMessage} Check the server logs for the Supabase error code.` };
+    }
     revalidatePath("/");
     revalidatePath("/admin/content");
     return { ok: true, message: publish ? "Changes saved and published." : "Draft saved." };
   } catch (error) {
+    if (error instanceof z.ZodError) {
+      const issue = error.issues[0];
+      return { ok: false, message: `Check ${issue.path.join(".") || "the content"}: ${issue.message}` };
+    }
     return { ok: false, message: error instanceof Error ? error.message : "Unable to save changes." };
   }
 }

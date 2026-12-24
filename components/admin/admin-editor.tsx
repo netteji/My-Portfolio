@@ -33,17 +33,33 @@ export function AdminEditor({ initialRow, email }: { initialRow: ContentRow; ema
   const [content, setContent] = useState<SiteContent>(initialRow.content);
   const [active, setActive] = useState<TabId>("profile");
   const [published, setPublished] = useState(initialRow.published);
-  const [message, setMessage] = useState("");
+  const [feedback, setFeedback] = useState<{ ok: boolean; message: string }>();
   const [isPending, startTransition] = useTransition();
   const updatedLabel = useMemo(() => initialRow.updated_at.startsWith("1970") ? "Not saved yet" : new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(initialRow.updated_at)), [initialRow.updated_at]);
 
   function patch<K extends keyof SiteContent>(key: K, value: SiteContent[K]) { setContent((current) => ({ ...current, [key]: value })); }
-  function save(nextPublished: boolean) { setMessage(""); startTransition(async () => { const result = await saveContent(JSON.stringify(content), nextPublished); setMessage(result.message); if (result.ok && nextPublished) setPublished(true); }); }
+  function save(nextPublished: boolean) {
+    setFeedback(undefined);
+    startTransition(async () => {
+      try {
+        const result = await saveContent(JSON.stringify(content), nextPublished);
+        setFeedback(result);
+        if (result.ok && nextPublished) setPublished(true);
+      } catch {
+        setFeedback({ ok: false, message: "The server could not confirm your changes. Check your connection before retrying." });
+      }
+    });
+  }
   function move<T>(items: T[], index: number, delta: number) { const target = index + delta; if (target < 0 || target >= items.length) return items; const next = [...items]; [next[index], next[target]] = [next[target], next[index]]; return next; }
 
   return <main className="admin-app">
     <aside className="admin-sidebar"><div className="admin-sidebar-head"><Link href="/" className="admin-logo">AM</Link><div><strong>Portfolio desk</strong><span>{published ? "Published" : "Draft only"}</span></div></div><nav>{tabs.map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-label={label} aria-pressed={active === id} className={active === id ? "active" : ""} onClick={() => setActive(id)}><Icon size={17} /><span>{label}</span></button>)}</nav><div className="admin-sidebar-foot"><Link href="/" target="_blank"><Eye size={16} /> View portfolio</Link><form action={signOut}><button><LogOut size={16} /> Sign out</button></form><small>{email}</small></div></aside>
-    <section className="admin-workspace"><header className="admin-toolbar"><div><p>Last saved · {updatedLabel}</p><h1>{tabs.find((tab) => tab.id === active)?.label}</h1></div><div className="toolbar-actions"><button className="admin-button secondary" onClick={() => save(false)} disabled={isPending}><Save size={16} /> Save draft</button><button className="admin-button primary" onClick={() => save(true)} disabled={isPending}><Globe2 size={16} /> {isPending ? "Saving…" : "Save & publish"}</button></div></header>{message && <div className={message.includes("saved") || message.includes("published") ? "save-message success" : "save-message error"}>{message.includes("saved") || message.includes("published") ? <Check size={17} /> : null}{message}</div>}
+    <section className="admin-workspace"><header className="admin-toolbar"><div><p>Last saved · {updatedLabel}</p><h1>{tabs.find((tab) => tab.id === active)?.label}</h1></div><div className="toolbar-actions"><button className="admin-button secondary" onClick={() => save(false)} disabled={isPending}><Save size={16} /> Save draft</button><button className="admin-button primary" onClick={() => save(true)} disabled={isPending}><Globe2 size={16} /> {isPending ? "Saving…" : "Save & publish"}</button></div></header>
+      {feedback && (
+        <div className={feedback.ok ? "save-message success" : "save-message error"} role={feedback.ok ? "status" : "alert"}>
+          {feedback.ok && <Check size={17} aria-hidden="true" />}{feedback.message}
+        </div>
+      )}
       <div className="editor-canvas">
         {active === "sections" && <SectionEditor content={content} onChange={(layout) => patch("sections", layout)} />}
         {active === "profile" && <div className="editor-section"><div className="editor-intro"><Sparkles /><div><h2>Identity and search appearance</h2><p>These fields drive the hero, browser title, and social preview description.</p></div></div><div className="field-grid two"><Field label="SEO title" value={content.seo.title} onChange={(title) => patch("seo", { ...content.seo, title })} /><Field label="Short role" value={content.profile.shortRole} onChange={(shortRole) => patch("profile", { ...content.profile, shortRole })} /><Field label="First name" value={content.profile.firstName} onChange={(firstName) => patch("profile", { ...content.profile, firstName })} /><Field label="Last name" value={content.profile.lastName} onChange={(lastName) => patch("profile", { ...content.profile, lastName })} /></div><Field label="SEO description" textarea value={content.seo.description} onChange={(description) => patch("seo", { ...content.seo, description })} /><Field label="Hero headline" value={content.profile.headline} onChange={(headline) => patch("profile", { ...content.profile, headline })} /><Field label="Hero introduction" textarea value={content.profile.intro} onChange={(intro) => patch("profile", { ...content.profile, intro })} /><div className="field-grid two"><Field label="Availability" value={content.profile.availability} onChange={(availability) => patch("profile", { ...content.profile, availability })} /><Field label="Primary button label" value={content.profile.primaryCta} onChange={(primaryCta) => patch("profile", { ...content.profile, primaryCta })} /></div><Field label="Primary button URL" value={content.profile.primaryCtaUrl} onChange={(primaryCtaUrl) => patch("profile", { ...content.profile, primaryCtaUrl })} /><MediaUploader label="Hero portrait" value={content.profile.portraitUrl} onChange={(portraitUrl) => patch("profile", { ...content.profile, portraitUrl })} /><RepeaterTitle title="Social links" onAdd={() => patch("socialLinks", [...content.socialLinks, { label: "New link", url: "https://" }])} />{content.socialLinks.map((link, index) => <div className="repeat-row" key={index}><Field label="Label" value={link.label} onChange={(label) => patch("socialLinks", content.socialLinks.map((item, itemIndex) => itemIndex === index ? { ...item, label } : item))} /><Field label="URL" value={link.url} onChange={(url) => patch("socialLinks", content.socialLinks.map((item, itemIndex) => itemIndex === index ? { ...item, url } : item))} /><ItemTools onUp={() => patch("socialLinks", move(content.socialLinks, index, -1))} onDown={() => patch("socialLinks", move(content.socialLinks, index, 1))} onRemove={() => patch("socialLinks", content.socialLinks.filter((_, itemIndex) => itemIndex !== index))} /></div>)}</div>}

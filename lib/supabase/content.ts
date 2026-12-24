@@ -9,14 +9,19 @@ export function isSupabaseConfigured() {
 export async function getPublishedContent(): Promise<SiteContent> {
   if (!isSupabaseConfigured()) return defaultContent;
   const supabase = await createClient();
-  const { data } = await supabase.rpc("get_published_portfolio");
+  const { data, error } = await supabase.rpc("get_published_portfolio");
+  if (error) console.error("Published portfolio could not be loaded", { code: error.code });
   return (data as SiteContent | null) ?? defaultContent;
 }
 
-export async function getAdminContent(): Promise<ContentRow> {
+export async function getAdminContent(): Promise<ContentRow | null> {
   const fallback: ContentRow = { id: "main", content: defaultContent, published: false, updated_at: new Date(0).toISOString(), updated_by: null };
   if (!isSupabaseConfigured()) return fallback;
   const supabase = await createClient();
-  const { data } = await supabase.from("site_content").select("*").eq("id", "main").maybeSingle();
+  const { data, error } = await supabase.from("site_content").select("id, content, published, updated_at, updated_by").eq("id", "main").maybeSingle();
+  if (error) {
+    console.error("Portfolio draft could not be loaded", { code: error.code });
+    return null;
+  }
   return (data as ContentRow | null) ?? fallback;
 }
